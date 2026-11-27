@@ -87,6 +87,25 @@ python tools/otel_sink.py --summary
 }
 ```
 
+## Example (measured, synthetic data)
+
+A run on Windows 11, Python 3.13, with a throwaway `OTEL_SINK_DIR` and a free port. Four OTLP-JSON
+log bodies were posted to `/v1/logs`: three `api_request` events from two made-up sessions and one
+`tool_result` event with `cost_usd: 9.99` that the summary must ignore.
+
+- all 4 bodies were answered 200 and written, one line each;
+- `--ensure` with the collector already up returned 0 in 0.2 s, without starting a second one;
+- `--summary` added up only the `api_request` events (the 9.99 is not in the total):
+
+```json
+{
+ "demo-session-a": {"cost_usd": 0.2, "input": 2400, "output": 650, "cache_read": 113000, "requests": 2},
+ "demo-session-b": {"cost_usd": 0.3, "input": 4200, "output": 1100, "cache_read": 0, "requests": 1}
+}
+```
+
+(The real output is indented one field per line; it is folded here to save space.)
+
 ## Platform notes
 
 - Tested on Windows 11 (Python 3.13). The POSIX path (`start_new_session`) is standard library
