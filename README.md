@@ -127,6 +127,8 @@ the summary. It also checks that unknown paths are not written, that `--serve` y
 and has a negative control: with the `event.name` filter switched off, the summary must count a
 `tool_result` event it should ignore. That proves the filter test can fail.
 
+Written up in Portuguese for Brazilian developers: [Claude Code field guide (PT-BR)](https://guia.agrodocai.com.br/).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
