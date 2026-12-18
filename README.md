@@ -147,6 +147,7 @@ and has a negative control: with the `event.name` filter switched off, the summa
 `tool_result` event it should ignore. That proves the filter test can fail.
 
 Written up in Portuguese for Brazilian developers: [Claude Code field guide (PT-BR)](https://guia.agrodocai.com.br/).
+Related, in Portuguese: [Claude Code feels faster? Check model, effort, cache and tool time first](https://guia.agrodocai.com.br/claude-code-mais-rapido-como-conferir/).
 
 ## License
 
