@@ -26,6 +26,7 @@ import json
 import os
 import pathlib
 import socket
+import socketserver
 import subprocess
 import sys
 import time
@@ -104,7 +105,11 @@ class _ExclusiveServer(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Skip HTTPServer.server_bind(): it calls socket.getfqdn() between bind() and listen(), and on
+        # macOS 15+ that lookup can stall ~35 s (actions/runner-images#14409). The port would be taken
+        # with nothing listening, and Claude Code's first events of the session would be lost.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def serve(port: int = PORT) -> int:

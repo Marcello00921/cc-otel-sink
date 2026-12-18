@@ -105,6 +105,36 @@ class OtelSinkTest(unittest.TestCase):
         finally:
             os_._spawn_detached, os_.PORT = real_spawn, old
 
+    def test_3c_listens_at_once_even_when_hostname_lookup_stalls(self):
+        # http.server.HTTPServer.server_bind() calls socket.getfqdn() between bind() and listen().
+        # On macOS 15+ that lookup can stall ~35 s (actions/runner-images#14409): the port is taken
+        # but nothing listens, so Claude Code's first events are lost. Simulate the stall here.
+        real = socket.getfqdn
+        socket.getfqdn = lambda *a, **k: (time.sleep(3), real(*a, **k))[1]
+        try:
+            s = socket.socket()
+            s.bind((os_.HOST, 0))
+            port = s.getsockname()[1]
+            s.close()
+            threading.Thread(target=os_.serve, args=(port,), daemon=True).start()
+            deadline = time.monotonic() + 1.5
+            while time.monotonic() < deadline and not os_.is_up(port):
+                time.sleep(0.05)
+            self.assertTrue(os_.is_up(port), "collector not listening 1.5 s after serve() started")
+        finally:
+            socket.getfqdn = real
+
+    def test_3d_ensure_in_tests_never_spawns_a_real_collector(self):
+        # Guard for the suite itself: with the server up, ensure() must not start a process.
+        calls, real_spawn, old = [], os_._spawn_detached, os_.PORT
+        os_._spawn_detached = lambda cmd: calls.append(cmd)
+        os_.PORT = self.port
+        try:
+            os_.ensure()
+        finally:
+            os_._spawn_detached, os_.PORT = real_spawn, old
+        self.assertEqual(calls, [])
+
     def test_4_summary_of_missing_day_is_empty(self):
         self.assertEqual(os_.summary("1999-01-01"), {})
 
