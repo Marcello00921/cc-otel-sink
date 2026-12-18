@@ -43,8 +43,15 @@ Hyper-V and WSL (`netsh interface ipv4 show excludedportrange protocol=tcp`).
 
 ## Install
 
-Python 3.8+ and the standard library only. Copy `otel_sink.py` anywhere, for example into your
-project's `tools/` folder.
+Python 3.8+ and the standard library only. One file, no clone needed:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/Marcello00921/cc-otel-sink/main/otel_sink.py
+python otel_sink.py --help
+```
+
+On Windows PowerShell type `curl.exe` instead of `curl`. Put the file anywhere, for example in
+your project's `tools/` folder.
 
 | environment variable | default | meaning |
 |---|---|---|

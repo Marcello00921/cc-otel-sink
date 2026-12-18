@@ -175,7 +175,7 @@ def main(argv=None) -> int:
         except Exception:
             return 0                                     # a SessionStart hook must never break the session
     print(__doc__)
-    return 2
+    return 0 if ("--help" in a or "-h" in a) else 2   # asking for help is not a usage error
 
 
 if __name__ == "__main__":

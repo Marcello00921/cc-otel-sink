@@ -147,6 +147,16 @@ class OtelSinkTest(unittest.TestCase):
         finally:
             os_._attrs = orig
 
+    def test_6_help_exits_zero_unknown_option_exits_two(self):
+        # the README's install line runs `python otel_sink.py --help`; under `set -e` a non-zero rc
+        # stopped the copy-pasted install, so asking for help must succeed and a typo must not
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(os_.main(["--help"]), 0)
+            self.assertEqual(os_.main(["-h"]), 0)
+            self.assertEqual(os_.main(["--sevre"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
