@@ -83,6 +83,28 @@ class OtelSinkTest(unittest.TestCase):
         with self.assertRaises(OSError):                     # and a second server cannot bind it at all
             os_._ExclusiveServer((os_.HOST, self.port), os_._H).server_close()
 
+    def test_3b_ensure_follows_the_configured_port(self):
+        # ensure() must look at the port it is configured with right now. A frozen default
+        # (`is_up(port=PORT)`) checks 14318 instead: on a machine with 14318 free it spawned a real
+        # detached collector during the tests, and with 14318 busy it never spawned at all.
+        calls = []
+        real_spawn, old = os_._spawn_detached, os_.PORT
+        os_._spawn_detached = lambda cmd: calls.append(cmd)
+        try:
+            os_.PORT = self.port                      # up: nothing to start
+            self.assertEqual(os_.ensure(), 0)
+            self.assertEqual(calls, [])
+            s = socket.socket()
+            s.bind((os_.HOST, 0))
+            free = s.getsockname()[1]
+            s.close()
+            os_.PORT = free                           # down: start exactly one --serve
+            self.assertEqual(os_.ensure(), 0)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][-1], "--serve")
+        finally:
+            os_._spawn_detached, os_.PORT = real_spawn, old
+
     def test_4_summary_of_missing_day_is_empty(self):
         self.assertEqual(os_.summary("1999-01-01"), {})
 

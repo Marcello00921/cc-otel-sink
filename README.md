@@ -1,5 +1,7 @@
 # cc-otel-sink
 
+[![tests](https://github.com/Marcello00921/cc-otel-sink/actions/workflows/tests.yml/badge.svg)](https://github.com/Marcello00921/cc-otel-sink/actions/workflows/tests.yml)
+
 A tiny **local** OpenTelemetry collector for Claude Code. It takes the OTLP/HTTP-JSON that Claude
 Code exports and appends it to one `.jsonl` file per day and signal. Nothing leaves the machine.
 No Docker, no Grafana, standard library only.
@@ -75,6 +77,11 @@ The protocol must be `http/json`: the collector does not decode protobuf. Prompt
 content are **not** exported unless you turn on `OTEL_LOG_USER_PROMPTS` or the `OTEL_LOG_TOOL_*`
 options yourself, and this collector does not need them.
 
+An `env` block in `~/.claude/settings.json` wins over variables set in your shell. If you already
+point telemetry somewhere in your user settings and want one run to go to another collector, pass
+the block with `--settings '{"env": {...}}'` instead of exporting it in the shell: an exported
+`OTEL_EXPORTER_OTLP_ENDPOINT` is silently ignored and the data goes to the endpoint in the file.
+
 Then ask for the day's numbers:
 
 ```sh
@@ -86,6 +93,18 @@ python tools/otel_sink.py --summary
  "5f0c2a7e-1b3d-4c8e-9a10-7d2b6e4f8c31": {"cost_usd": 1.42, "input": 18233, "output": 9120, "cache_read": 2210554, "requests": 61}
 }
 ```
+
+## Example (measured, real Claude Code run)
+
+Claude Code 2.1.351 on Windows 11, Python 3.13, collector on a free port with a throwaway
+`OTEL_SINK_DIR`. One headless call, `claude -p "Reply with the single word: ok" --model haiku
+--max-turns 1`, with the five settings above passed through `--settings` and short export intervals
+(`OTEL_METRIC_EXPORT_INTERVAL=2000`, `OTEL_LOGS_EXPORT_INTERVAL=1000`):
+
+- `logs.jsonl` got 4 bodies (`user_prompt` and `api_request` events), `metrics.jsonl` 3 bodies
+  (`claude_code.session.count`, `claude_code.token.usage`, `claude_code.cost.usage`);
+- `--summary` returned one session: `{"cost_usd": 0.0068338, "input": 2, "output": 4, "cache_read": 0, "requests": 1}`;
+- the prompt text was not in any file (prompt logging was off).
 
 ## Example (measured, synthetic data)
 
@@ -108,8 +127,8 @@ log bodies were posted to `/v1/logs`: three `api_request` events from two made-u
 
 ## Platform notes
 
-- Tested on Windows 11 (Python 3.13). The POSIX path (`start_new_session`) is standard library
-  but has not been run on macOS or Linux yet. Reports are welcome.
+- Tested on Windows 11 (Python 3.12 and 3.13) and Ubuntu under WSL (Python 3.14); CI runs the
+  suite on Ubuntu and Windows (3.10 and 3.13). macOS runs in CI without blocking; reports are welcome.
 - The `.jsonl` files grow by a few MB per busy day. Nothing rotates or deletes them; remove old
   days yourself.
 - `--summary` reads the event names `api_request` and `claude_code.api_request`. If a Claude Code

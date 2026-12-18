@@ -66,7 +66,9 @@ class _H(BaseHTTPRequestHandler):
         pass
 
 
-def is_up(port: int = PORT) -> bool:
+def is_up(port: "int | None" = None) -> bool:
+    # Read PORT at call time: a default of `port=PORT` is frozen when the module loads.
+    port = PORT if port is None else port
     try:
         with socket.create_connection((HOST, port), timeout=0.2):
             return True
