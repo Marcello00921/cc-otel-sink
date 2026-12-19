@@ -7,10 +7,13 @@ Code exports and appends it to one `.jsonl` file per day and signal. Nothing lea
 No Docker, no Grafana, standard library only.
 
 ```sh
-python otel_sink.py --ensure                  # start the collector detached, if it is not up yet
-python otel_sink.py --summary                 # cost and tokens per session, today
-python otel_sink.py --summary --day=2026-10-05
+python ~/.claude/otel_sink.py --ensure                  # start the collector detached, if it is not up yet
+python ~/.claude/otel_sink.py --summary                 # cost and tokens per session, today
+python ~/.claude/otel_sink.py --summary --day=2026-10-05
 ```
+
+Guide: [How to see Claude Code token usage and cost per session](https://marcello00921.github.io/claude-code-token-usage-cost/)
+(status line, `/usage` and this collector, side by side).
 
 ## The problem
 
@@ -46,12 +49,14 @@ Hyper-V and WSL (`netsh interface ipv4 show excludedportrange protocol=tcp`).
 Python 3.8+ and the standard library only. One file, no clone needed:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Marcello00921/cc-otel-sink/main/otel_sink.py
-python otel_sink.py --help
+curl -fsSL -o ~/.claude/otel_sink.py https://raw.githubusercontent.com/Marcello00921/cc-otel-sink/main/otel_sink.py
+python ~/.claude/otel_sink.py --help
 ```
 
-On Windows PowerShell type `curl.exe` instead of `curl`. Put the file anywhere, for example in
-your project's `tools/` folder.
+On Windows PowerShell type `curl.exe` instead of `curl`. Keep the file in `~/.claude/` and call it
+by that absolute path: a hook in your user settings runs in whatever folder you open, so a
+relative path such as `tools/otel_sink.py` would run the `otel_sink.py` of that folder, which may
+not be yours.
 
 | environment variable | default | meaning |
 |---|---|---|
@@ -74,11 +79,16 @@ Turn telemetry on and point it at the collector, in `~/.claude/settings.json` (o
   },
   "hooks": {
     "SessionStart": [
-      { "hooks": [ { "type": "command", "command": "python tools/otel_sink.py --ensure" } ] }
+      { "hooks": [ { "type": "command", "command": "python ~/.claude/otel_sink.py --ensure" } ] }
     ]
   }
 }
 ```
+
+Claude Code runs a hook command through `sh` on macOS and Linux and Git Bash on Windows, which
+expand `~`. On Windows without Git Bash hooks run in PowerShell, which does not expand `~` for
+`python`; there, write `$HOME/.claude/otel_sink.py`. Use `python3` where that is your
+interpreter's name.
 
 The protocol must be `http/json`: the collector does not decode protobuf. Prompt text and tool
 content are **not** exported unless you turn on `OTEL_LOG_USER_PROMPTS` or the `OTEL_LOG_TOOL_*`
@@ -92,7 +102,7 @@ the block with `--settings '{"env": {...}}'` instead of exporting it in the shel
 Then ask for the day's numbers:
 
 ```sh
-python tools/otel_sink.py --summary
+python ~/.claude/otel_sink.py --summary
 ```
 
 ```json
@@ -152,6 +162,10 @@ The suite starts a collector on a free port, posts real OTLP-JSON bodies and che
 the summary. It also checks that unknown paths are not written, that `--serve` yields a busy port,
 and has a negative control: with the `event.name` filter switched off, the summary must count a
 `tool_result` event it should ignore. That proves the filter test can fail.
+
+`tests/test_readme.py` checks this README too: every JSON example parses, the hook calls the
+script by an absolute path, and the install line saves the file to that same path. Each check
+has a negative control (a relative hook path, a mismatched install path, a broken JSON block).
 
 Written up in Portuguese for Brazilian developers: [Claude Code field guide (PT-BR)](https://guia.agrodocai.com.br/).
 Related, in Portuguese: [Claude Code feels faster? Check model, effort, cache and tool time first](https://guia.agrodocai.com.br/claude-code-mais-rapido-como-conferir/).
