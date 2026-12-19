@@ -167,9 +167,6 @@ and has a negative control: with the `event.name` filter switched off, the summa
 script by an absolute path, and the install line saves the file to that same path. Each check
 has a negative control (a relative hook path, a mismatched install path, a broken JSON block).
 
-Written up in Portuguese for Brazilian developers: [Claude Code field guide (PT-BR)](https://guia.agrodocai.com.br/).
-Related, in Portuguese: [Claude Code feels faster? Check model, effort, cache and tool time first](https://guia.agrodocai.com.br/claude-code-mais-rapido-como-conferir/).
-
 ## License
 
 MIT, see [LICENSE](LICENSE).
