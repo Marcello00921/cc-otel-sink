@@ -132,7 +132,7 @@ def _attrs(items) -> dict:
 
 
 def summary(day: str | None = None) -> dict:
-    """{session.id: {cost_usd, input, output, cache_read, requests}} from the day's api_request events."""
+    """{session.id: {cost_usd, input, output, cache_read, cache_creation, requests}} from the day's api_request events."""
     day = day or time.strftime("%Y-%m-%d")
     out: dict = {}
     p = DIR / ("%s_logs.jsonl" % day)
@@ -150,10 +150,11 @@ def summary(day: str | None = None) -> dict:
                     if a.get("event.name") not in ("api_request", "claude_code.api_request"):
                         continue
                     s = out.setdefault(str(a.get("session.id")),
-                                       {"cost_usd": 0.0, "input": 0, "output": 0, "cache_read": 0, "requests": 0})
+                                       {"cost_usd": 0.0, "input": 0, "output": 0, "cache_read": 0,
+                                        "cache_creation": 0, "requests": 0})
                     s["requests"] += 1
                     for k, c in (("cost_usd", "cost_usd"), ("input", "input_tokens"), ("output", "output_tokens"),
-                                 ("cache_read", "cache_read_tokens")):
+                                 ("cache_read", "cache_read_tokens"), ("cache_creation", "cache_creation_tokens")):
                         try:
                             s[k] += float(a.get(c) or 0) if k == "cost_usd" else int(float(a.get(c) or 0))
                         except Exception:

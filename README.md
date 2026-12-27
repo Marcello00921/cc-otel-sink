@@ -39,7 +39,7 @@ send them. The exporters it offers are `otlp`, `prometheus`, `console` and `none
   `SO_REUSEADDR`, and on Windows that lets a **second** server bind a port that is already
   listening, so two collectors would split the data between them.
 - `--summary` reads the day's `logs` file and adds up the `api_request` events per `session.id`:
-  `cost_usd`, input, output and cache-read tokens, and the number of requests.
+  `cost_usd`, input, output, cache-read and cache-creation tokens, and the number of requests.
 
 The default port is 14318, not the usual 4318: Windows often reserves ranges around 4318 for
 Hyper-V and WSL (`netsh interface ipv4 show excludedportrange protocol=tcp`).
@@ -107,7 +107,7 @@ python ~/.claude/otel_sink.py --summary
 
 ```json
 {
- "5f0c2a7e-1b3d-4c8e-9a10-7d2b6e4f8c31": {"cost_usd": 1.42, "input": 18233, "output": 9120, "cache_read": 2210554, "requests": 61}
+ "5f0c2a7e-1b3d-4c8e-9a10-7d2b6e4f8c31": {"cost_usd": 1.42, "input": 18233, "output": 9120, "cache_read": 2210554, "cache_creation": 10240, "requests": 61}
 }
 ```
 
@@ -120,7 +120,7 @@ Claude Code 2.1.351 on Windows 11, Python 3.13, collector on a free port with a 
 
 - `logs.jsonl` got 4 bodies (`user_prompt` and `api_request` events), `metrics.jsonl` 3 bodies
   (`claude_code.session.count`, `claude_code.token.usage`, `claude_code.cost.usage`);
-- `--summary` returned one session: `{"cost_usd": 0.0068338, "input": 2, "output": 4, "cache_read": 0, "requests": 1}`;
+- `--summary` returned one session (shown in the current format, with the default 0 for unreported cache creation): `{"cost_usd": 0.0068338, "input": 2, "output": 4, "cache_read": 0, "cache_creation": 0, "requests": 1}`;
 - the prompt text was not in any file (prompt logging was off).
 
 ## Example (measured, synthetic data)
@@ -131,12 +131,12 @@ log bodies were posted to `/v1/logs`: three `api_request` events from two made-u
 
 - all 4 bodies were answered 200 and written, one line each;
 - `--ensure` with the collector already up returned 0 in 0.2 s, without starting a second one;
-- `--summary` added up only the `api_request` events (the 9.99 is not in the total):
+- `--summary` added up only the `api_request` events (the 9.99 is not in the total). The output below shows the current format with zero as the default for missing cache creation counts.
 
 ```json
 {
- "demo-session-a": {"cost_usd": 0.2, "input": 2400, "output": 650, "cache_read": 113000, "requests": 2},
- "demo-session-b": {"cost_usd": 0.3, "input": 4200, "output": 1100, "cache_read": 0, "requests": 1}
+ "demo-session-a": {"cost_usd": 0.2, "input": 2400, "output": 650, "cache_read": 113000, "cache_creation": 0, "requests": 2},
+ "demo-session-b": {"cost_usd": 0.3, "input": 4200, "output": 1100, "cache_read": 0, "cache_creation": 0, "requests": 1}
 }
 ```
 

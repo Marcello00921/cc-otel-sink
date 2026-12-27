@@ -67,6 +67,19 @@ class OtelSinkTest(unittest.TestCase):
         self.assertEqual((s["input"], s["cache_read"], s["requests"]), (20, 2000, 2))
         self.assertTrue((os_.DIR / ("%s_metrics.jsonl" % time.strftime("%Y-%m-%d"))).exists())
 
+    def test_summary_counts_cache_creation_per_session(self):
+        for count in (120, 80):
+            payload = event("writer", 0.1, 10, 30)
+            attrs = payload["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]["attributes"]
+            attrs.append({"key": "cache_creation_tokens", "value": {"intValue": str(count)}})
+            self.post("/v1/logs", json.dumps(payload).encode())
+        self.post("/v1/logs", json.dumps(event("reader", 0.1, 10, 30)).encode())
+
+        sessions = os_.summary()
+        self.assertEqual(sessions["writer"]["cache_creation"], 200)
+        self.assertEqual(sessions["writer"]["cache_read"], 60)
+        self.assertEqual(sessions["reader"]["cache_creation"], 0)
+
     def test_2_unknown_path_is_not_written(self):
         before = len(list(os_.DIR.glob("*.jsonl")))
         self.post("/v1/other", b"{}")
