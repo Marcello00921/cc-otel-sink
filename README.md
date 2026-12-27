@@ -29,9 +29,10 @@ send them. The exporters it offers are `otlp`, `prometheus`, `console` and `none
 ## How it works
 
 - `--serve` listens on `127.0.0.1:14318` and accepts `POST /v1/metrics`, `/v1/logs` and
-  `/v1/traces`. Each JSON body is appended, as is, to `<dir>/<date>_<signal>.jsonl`, with a
-  timestamp. Protobuf or broken bodies are dropped and answered with 200, so the collector never
-  crashes and never makes the exporter retry.
+  `/v1/traces`. JSON can be plain or sent with `Content-Encoding: gzip`. The collector appends
+  each decoded body to `<dir>/<date>_<signal>.jsonl` with a timestamp. It drops broken bodies,
+  protobuf and gzip payloads that expand beyond 8,000,000 bytes. It still replies with 200 so
+  the exporter does not retry.
 - `--ensure` is meant for a `SessionStart` hook. If the port already answers, it returns in
   milliseconds. If not, it starts `--serve` fully detached (no console window on Windows, a new
   session elsewhere) and returns. It always exits 0, so it cannot break a session.

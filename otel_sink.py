@@ -22,6 +22,8 @@ Settings (environment):
 """
 from __future__ import annotations
 
+import gzip
+import io
 import json
 import os
 import pathlib
@@ -51,6 +53,11 @@ class _H(BaseHTTPRequestHandler):
         body = self.rfile.read(min(n, MAX_BODY)) if n else b""
         if signal and body:
             try:
+                if self.headers.get("Content-Encoding", "").strip().lower() == "gzip":
+                    with gzip.GzipFile(fileobj=io.BytesIO(body), mode="rb") as stream:
+                        body = stream.read(MAX_BODY + 1)  # distinguish an exact fit from a larger body
+                    if len(body) > MAX_BODY:
+                        raise ValueError("expanded body too large")
                 d = json.loads(body)
                 DIR.mkdir(parents=True, exist_ok=True)
                 with open(DIR / ("%s_%s.jsonl" % (time.strftime("%Y-%m-%d"), signal)), "a", encoding="utf-8") as f:

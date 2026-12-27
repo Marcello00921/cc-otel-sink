@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for otel_sink. Run: python -m unittest"""
+import gzip
 import json
 import pathlib
 import shutil
@@ -10,6 +11,7 @@ import threading
 import time
 import unittest
 import urllib.request
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -45,13 +47,42 @@ class OtelSinkTest(unittest.TestCase):
         shutil.rmtree(os_.DIR, ignore_errors=True)
         os_.DIR = cls.old_dir
 
-    def post(self, path, body, ctype="application/json"):
+    def post(self, path, body, ctype="application/json", encoding=None):
         req = urllib.request.Request("http://%s:%d%s" % (os_.HOST, self.port, path), data=body,
                                      headers={"Content-Type": ctype})
+        if encoding:
+            req.add_header("Content-Encoding", encoding)
         return urllib.request.urlopen(req, timeout=5)
 
     def logs_file(self):
         return os_.DIR / ("%s_logs.jsonl" % time.strftime("%Y-%m-%d"))
+
+    def posted_logs(self, *requests):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(os_, "DIR", pathlib.Path(tmp)):
+            for body, encoding in requests:
+                with self.post("/v1/logs", body, encoding=encoding) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.read(), b"{}")
+            return [json.loads(line)["d"] for path in sorted(os_.DIR.glob("*_logs.jsonl"))
+                    for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def test_gzip_and_plain_json_write_the_same_logs(self):
+        body = b'{"resourceLogs":[]}'
+        logs = self.posted_logs((body, None), (gzip.compress(body), "gzip"))
+        self.assertEqual(logs, [json.loads(body)] * 2)
+
+    def test_broken_gzip_is_dropped_and_the_next_request_is_written(self):
+        truncated = gzip.compress(b'{"partial":true}')[:-8]  # complete JSON, missing gzip trailer
+        logs = self.posted_logs((b"broken", "gzip"), (truncated, "gzip"), (b"{}", None))
+        self.assertEqual(logs, [{}])
+
+    @patch.object(os_, "MAX_BODY", 128)
+    def test_gzip_limit_applies_to_the_expanded_body(self):
+        exact = gzip.compress(b'{"ok":true}'.ljust(os_.MAX_BODY))
+        over = gzip.compress(b'{"ok":false}'.ljust(os_.MAX_BODY + 1))
+        self.assertLess(len(over), os_.MAX_BODY)
+        logs = self.posted_logs((exact, "GZip"), (over, "gzip"))
+        self.assertEqual(logs, [{"ok": True}])
 
     def test_1_receives_writes_and_sums(self):
         self.assertTrue(os_.is_up(self.port))
