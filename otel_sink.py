@@ -47,10 +47,60 @@ MAX_BODY = 8_000_000
 
 
 class _H(BaseHTTPRequestHandler):
+    def _chunk_line(self):
+        # Cap size lines, extensions and individual trailer lines.
+        line = self.rfile.readline(8193)
+        if len(line) > 8192 or not line.endswith(b"\r\n"):
+            raise ValueError("invalid chunk line")
+        return line[:-2]
+
+    def _read_chunked(self):
+        body = bytearray()
+        oversized = False
+        while True:
+            token = self._chunk_line().split(b";", 1)[0]
+            if not token or any(c not in b"0123456789abcdefABCDEF" for c in token):
+                raise ValueError("invalid chunk size")
+            size = int(token, 16)
+            if size == 0:
+                # Consume optional trailers through the empty line without retaining them.
+                total = 0
+                while True:
+                    line = self._chunk_line()
+                    total += len(line) + 2
+                    if total > 65536:
+                        raise ValueError("chunk trailers too large")
+                    if not line:
+                        return b"" if oversized else body
+            if size > MAX_BODY - len(body):
+                oversized = True
+                body.clear()
+            # Read even discarded chunks in bounded pieces so the sender can finish its
+            # request and receive the usual 200 response, without buffering its whole body.
+            while size:
+                n = min(size, 65536)
+                data = self.rfile.read(n)
+                if len(data) != n:
+                    raise ValueError("truncated chunk")
+                if not oversized:
+                    body.extend(data)
+                size -= n
+            if self.rfile.read(2) != b"\r\n":
+                raise ValueError("invalid chunk terminator")
+
     def do_POST(self):  # noqa: N802
         signal = SIGNALS.get(self.path.split("?")[0])
-        n = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(min(n, MAX_BODY)) if n else b""
+        try:
+            encoding = self.headers.get("Transfer-Encoding", "").strip().lower()
+            if encoding == "chunked":
+                body = self._read_chunked()
+            elif not encoding:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(min(n, MAX_BODY)) if n else b""
+            else:
+                body = b""  # unsupported transfer coding
+        except (ValueError, OSError):
+            body = b""  # malformed framing: drop it, just like malformed JSON
         if signal and body:
             try:
                 if self.headers.get("Content-Encoding", "").strip().lower() == "gzip":

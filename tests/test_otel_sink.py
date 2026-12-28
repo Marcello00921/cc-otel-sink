@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Tests for otel_sink. Run: python -m unittest"""
 import gzip
+import http.client
 import json
 import pathlib
 import shutil
@@ -54,6 +55,20 @@ class OtelSinkTest(unittest.TestCase):
             req.add_header("Content-Encoding", encoding)
         return urllib.request.urlopen(req, timeout=5)
 
+    def post_chunked(self, body, encoding=None, *, raw=False):
+        headers = {"Content-Type": "application/json", "Transfer-Encoding": "chunked"}
+        if encoding:
+            headers["Content-Encoding"] = encoding
+        conn = http.client.HTTPConnection(os_.HOST, self.port, timeout=5)
+        try:
+            conn.request("POST", "/v1/logs", body=body, headers=headers,
+                         encode_chunked=not raw)
+            with conn.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"{}")
+        finally:
+            conn.close()
+
     def logs_file(self):
         return os_.DIR / ("%s_logs.jsonl" % time.strftime("%Y-%m-%d"))
 
@@ -70,6 +85,49 @@ class OtelSinkTest(unittest.TestCase):
         body = b'{"resourceLogs":[]}'
         logs = self.posted_logs((body, None), (gzip.compress(body), "gzip"))
         self.assertEqual(logs, [json.loads(body)] * 2)
+
+    def test_chunked_plain_and_gzip_write_the_same_logs(self):
+        body = b'{"resourceLogs":[]}'
+        zipped = gzip.compress(body)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(os_, "DIR", pathlib.Path(tmp)):
+            self.post_chunked([body[:5], body[5:]])
+            self.post_chunked([zipped[:7], zipped[7:]], "gzip")
+            data = [json.loads(line)["d"] for line in self.logs_file().read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(data, [json.loads(body)] * 2)
+
+    @patch.object(os_, "MAX_BODY", 128)
+    def test_chunked_limit_applies_across_chunks(self):
+        exact = b'{"ok":true}'.ljust(os_.MAX_BODY)
+        over = b'{"too_big":true}'.ljust(os_.MAX_BODY + 1)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(os_, "DIR", pathlib.Path(tmp)):
+            self.post_chunked([over[:64], over[64:]])
+            self.assertFalse(self.logs_file().exists())
+            self.post_chunked([exact[:64], exact[64:]])
+            data = [json.loads(line)["d"] for line in self.logs_file().read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(data, [{"ok": True}])
+
+    @patch.object(os_, "MAX_BODY", 128)
+    def test_chunked_gzip_limit_applies_to_expanded_body(self):
+        over = gzip.compress(b'{"too_big":true}'.ljust(os_.MAX_BODY + 1))
+        self.assertLess(len(over), os_.MAX_BODY)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(os_, "DIR", pathlib.Path(tmp)):
+            self.post_chunked([over[:8], over[8:]], "gzip")
+            self.assertFalse(self.logs_file().exists())
+
+    def test_malformed_chunk_is_dropped_and_next_request_is_written(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(os_, "DIR", pathlib.Path(tmp)):
+            # Includes a valid JSON prefix followed by a malformed size; it must not be saved.
+            self.post_chunked(b"2\r\n{}\r\nnot-hex\r\n", raw=True)
+            self.assertFalse(self.logs_file().exists())
+            self.post_chunked([b"{}", b" "])
+            data = [json.loads(line)["d"] for line in self.logs_file().read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(data, [{}])
+
+    def test_chunk_extensions_and_trailers_are_consumed(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(os_, "DIR", pathlib.Path(tmp)):
+            self.post_chunked(b"2;sample=value\r\n{}\r\n0\r\nX-Sample: value\r\n\r\n", raw=True)
+            data = [json.loads(line)["d"] for line in self.logs_file().read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(data, [{}])
 
     def test_broken_gzip_is_dropped_and_the_next_request_is_written(self):
         truncated = gzip.compress(b'{"partial":true}')[:-8]  # complete JSON, missing gzip trailer
