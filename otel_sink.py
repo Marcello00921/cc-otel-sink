@@ -22,6 +22,7 @@ Settings (environment):
 """
 from __future__ import annotations
 
+import datetime
 import gzip
 import io
 import json
@@ -224,7 +225,20 @@ def main(argv=None) -> int:
     if "--serve" in a:
         return serve()
     if "--summary" in a:
-        day = next((x.split("=", 1)[1] for x in a if x.startswith("--day=")), None)
+        day = None
+        for i, arg in enumerate(a):
+            if arg == "--day":
+                day = a[i + 1] if i + 1 < len(a) else ""
+            elif arg.startswith("--day="):
+                day = arg.split("=", 1)[1]
+            else:
+                continue
+            try:
+                if datetime.date.fromisoformat(day).isoformat() != day:
+                    raise ValueError
+            except ValueError:
+                print("--day requires a valid date in YYYY-MM-DD format", file=sys.stderr)
+                return 2
         print(json.dumps(summary(day), ensure_ascii=False, indent=1))
         return 0
     if "--ensure" in a:

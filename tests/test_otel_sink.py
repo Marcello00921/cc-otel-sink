@@ -237,6 +237,21 @@ class OtelSinkTest(unittest.TestCase):
             os_._spawn_detached, os_.PORT = real_spawn, old
         self.assertEqual(calls, [])
 
+    def test_summary_day_arguments(self):
+        import contextlib
+        import io
+
+        record = {"d": event("historical", 0.25, 10, 1000)}
+        (os_.DIR / "2000-02-29_logs.jsonl").write_text(json.dumps(record), encoding="utf-8")
+        for args in (["--day=2000-02-29"], ["--day", "2000-02-29"]):
+            with self.subTest(args=args), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(os_.main(["--summary", *args]), 0)
+                self.assertEqual(json.loads(output.getvalue())["historical"]["requests"], 1)
+        for args in (["--day"], ["--day="], ["--day", "2001-02-29"], ["--day=20000229"], ["--day", "2000-2-9"]):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(os_.main(["--summary", *args]), 2)
+                self.assertEqual(len(error.getvalue().splitlines()), 1)
+
     def test_4_summary_of_missing_day_is_empty(self):
         self.assertEqual(os_.summary("1999-01-01"), {})
 
