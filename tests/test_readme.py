@@ -13,7 +13,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
-GUIDE = "https://marcello00921.github.io/claude-code-token-usage-cost/"
+GUIDE = "https://marcellozamproni.com/claude-code-token-usage-cost/"
 
 FENCE = re.compile(r"```(\w*)\n(.*?)```", re.S)
 SCRIPT = re.compile(r"(\S*otel_sink\.py)")

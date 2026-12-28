@@ -12,7 +12,7 @@ python ~/.claude/otel_sink.py --summary                 # cost and tokens per se
 python ~/.claude/otel_sink.py --summary --day=2026-10-05
 ```
 
-Guide: [How to see Claude Code token usage and cost per session](https://marcello00921.github.io/claude-code-token-usage-cost/)
+Guide: [How to see Claude Code token usage and cost per session](https://marcellozamproni.com/claude-code-token-usage-cost/)
 (status line, `/usage` and this collector, side by side).
 
 ## The problem
