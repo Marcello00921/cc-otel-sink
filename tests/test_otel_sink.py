@@ -3,9 +3,11 @@
 import gzip
 import http.client
 import json
+import os
 import pathlib
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -251,6 +253,36 @@ class OtelSinkTest(unittest.TestCase):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()) as error:
                 self.assertEqual(os_.main(["--summary", *args]), 2)
                 self.assertEqual(len(error.getvalue().splitlines()), 1)
+
+    def run_python(self, args, env):
+        base = {k: v for k, v in os.environ.items() if "OTEL_SINK" not in k}
+        return subprocess.run([sys.executable, *args], env={**base, **env}, cwd=str(ROOT), timeout=60,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
+
+    def test_settings_survive_the_environment_of_a_hook(self):
+        # Claude Code does not pass OTEL_* variables to hooks, so OTEL_SINK_PORT never got to `--ensure`.
+        def settings(env, in_hook):
+            env = {k: v for k, v in env.items() if not (in_hook and k.startswith("OTEL_"))}
+            return self.run_python(["-c", "import otel_sink as s; print(s.PORT, s.DIR.name)"], env).stdout.strip()
+        new = {"CC_OTEL_SINK_PORT": "15001", "CC_OTEL_SINK_DIR": "new"}
+        old = {"OTEL_SINK_PORT": "15002", "OTEL_SINK_DIR": "old"}
+        self.assertEqual(settings(new, in_hook=True), "15001 new")
+        self.assertEqual(settings(old, in_hook=True), "14318 otel-sink")   # the bug: why the names changed
+        self.assertEqual(settings(old, in_hook=False), "15002 old")        # still read in a shell
+        self.assertEqual(settings({**old, **new}, in_hook=False), "15001 new")
+
+    def test_empty_summary_says_why(self):
+        def summary(folder, port, *day):
+            r = self.run_python(["otel_sink.py", "--summary", *day],
+                                {"CC_OTEL_SINK_DIR": folder, "CC_OTEL_SINK_PORT": str(port)})
+            self.assertEqual((r.returncode, json.loads(r.stdout)), (0, {}))
+            return r.stderr
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIn("nothing is listening on 127.0.0.1:1.", summary(folder, 1))
+            self.assertIn("something is listening", summary(folder, self.port))
+            pathlib.Path(folder, "2001-01-01_logs.jsonl").write_text(
+                json.dumps({"d": event("s", 1, 1, 1, name="user_prompt")}), encoding="utf-8")
+            self.assertIn("no api_request event yet", summary(folder, 1, "--day=2001-01-01"))
 
     def test_4_summary_of_missing_day_is_empty(self):
         self.assertEqual(os_.summary("1999-01-01"), {})

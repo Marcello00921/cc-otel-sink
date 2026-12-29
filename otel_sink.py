@@ -16,9 +16,11 @@ yourself; this collector does not need them.
     python otel_sink.py --summary [--day=YYYY-MM-DD]   (cost and tokens per session from api_request events)
 
 Settings (environment):
-  OTEL_SINK_DIR    where the .jsonl files go (default: ~/.claude/otel-sink)
-  OTEL_SINK_PORT   port on 127.0.0.1 (default 14318; 4318 falls in a range Windows often reserves,
-                   see `netsh interface ipv4 show excludedportrange protocol=tcp`)
+  CC_OTEL_SINK_DIR    where the .jsonl files go (default: ~/.claude/otel-sink)
+  CC_OTEL_SINK_PORT   port on 127.0.0.1 (default 14318; 4318 falls in a range Windows often reserves,
+                      see `netsh interface ipv4 show excludedportrange protocol=tcp`)
+The older names without CC_ are still read, but they never reach a hook: Claude Code does not pass
+OTEL_* variables to the processes it starts.
 """
 from __future__ import annotations
 
@@ -41,8 +43,15 @@ for _f in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-DIR = pathlib.Path(os.environ.get("OTEL_SINK_DIR") or (pathlib.Path.home() / ".claude" / "otel-sink"))
-HOST, PORT = "127.0.0.1", int(os.environ.get("OTEL_SINK_PORT") or 14318)
+
+def _setting(name):
+    # CC_ first: Claude Code strips OTEL_* from the environment of hooks, so with OTEL_SINK_PORT the
+    # SessionStart hook started the collector on the default port and the exporter found nobody.
+    return os.environ.get("CC_" + name) or os.environ.get(name)
+
+
+DIR = pathlib.Path(_setting("OTEL_SINK_DIR") or (pathlib.Path.home() / ".claude" / "otel-sink"))
+HOST, PORT = "127.0.0.1", int(_setting("OTEL_SINK_PORT") or 14318)
 SIGNALS = {"/v1/metrics": "metrics", "/v1/logs": "logs", "/v1/traces": "traces"}
 MAX_BODY = 8_000_000
 
@@ -220,6 +229,20 @@ def summary(day: str | None = None) -> dict:
     return out
 
 
+def why_empty(day: str | None = None) -> str:
+    """What to look at when the summary is `{}`."""
+    day = day or time.strftime("%Y-%m-%d")
+    p = DIR / ("%s_logs.jsonl" % day)
+    if p.exists():
+        return "%s has data, but no api_request event yet: send a prompt in Claude Code first" % p
+    if is_up():
+        state = ("something is listening on %s:%d. Only sessions started after you turned telemetry on send data, "
+                 "and the port in OTEL_EXPORTER_OTLP_ENDPOINT must be %d" % (HOST, PORT, PORT))
+    else:
+        state = "nothing is listening on %s:%d. Start the collector with --ensure" % (HOST, PORT)
+    return "no data for %s in %s; %s" % (day, DIR, state)
+
+
 def main(argv=None) -> int:
     a = sys.argv[1:] if argv is None else argv
     if "--serve" in a:
@@ -239,7 +262,10 @@ def main(argv=None) -> int:
             except ValueError:
                 print("--day requires a valid date in YYYY-MM-DD format", file=sys.stderr)
                 return 2
-        print(json.dumps(summary(day), ensure_ascii=False, indent=1))
+        found = summary(day)
+        print(json.dumps(found, ensure_ascii=False, indent=1), flush=True)
+        if not found:
+            print(why_empty(day), file=sys.stderr)       # stdout stays plain JSON
         return 0
     if "--ensure" in a:
         try:

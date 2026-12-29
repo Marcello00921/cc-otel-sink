@@ -6,6 +6,8 @@ A tiny **local** OpenTelemetry collector for Claude Code. It takes the OTLP/HTTP
 Code exports and appends it to one `.jsonl` file per day and signal. Nothing leaves the machine.
 No Docker, no Grafana, standard library only.
 
+Once it is [installed](#install):
+
 ```sh
 python ~/.claude/otel_sink.py --ensure                  # start the collector detached, if it is not up yet
 python ~/.claude/otel_sink.py --summary                 # cost and tokens per session, today
@@ -61,8 +63,14 @@ not be yours.
 
 | environment variable | default | meaning |
 |---|---|---|
-| `OTEL_SINK_DIR` | `~/.claude/otel-sink` | where the `.jsonl` files go |
-| `OTEL_SINK_PORT` | `14318` | port on `127.0.0.1` |
+| `CC_OTEL_SINK_DIR` | `~/.claude/otel-sink` | where the `.jsonl` files go |
+| `CC_OTEL_SINK_PORT` | `14318` | port on `127.0.0.1` |
+
+To change one, set it in the `env` block [below](#using-it-with-claude-code), where the hook gets it, and also in
+the shell where you run `--summary`. With another port, change `OTEL_EXPORTER_OTLP_ENDPOINT` too. The older names,
+`OTEL_SINK_DIR` and `OTEL_SINK_PORT`, still work in a shell but not in the hook: Claude Code
+[does not pass `OTEL_*` variables](https://code.claude.com/docs/en/monitoring-usage#administrator-configuration)
+to the processes it starts.
 
 ## Using it with Claude Code
 
@@ -111,6 +119,9 @@ python ~/.claude/otel_sink.py --summary
  "5f0c2a7e-1b3d-4c8e-9a10-7d2b6e4f8c31": {"cost_usd": 1.42, "input": 18233, "output": 9120, "cache_read": 2210554, "cache_creation": 10240, "requests": 61}
 }
 ```
+
+`{}` means there is nothing to add up yet. The message after it (on stderr) says whether the collector is up and
+where it looked. Sessions that were already open when you changed the settings do not send data.
 
 ## Example (measured, real Claude Code run)
 
