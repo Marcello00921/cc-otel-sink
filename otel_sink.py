@@ -50,8 +50,21 @@ def _setting(name):
     return os.environ.get("CC_" + name) or os.environ.get(name)
 
 
+def _parse_port(raw: "str | None") -> "tuple[int | None, str | None]":
+    if not raw:
+        return 14318, None
+    try:
+        n = int(raw, 10)
+    except ValueError:
+        return None, raw
+    if not (1 <= n <= 65535):
+        return None, raw
+    return n, None
+
+
 DIR = pathlib.Path(_setting("OTEL_SINK_DIR") or (pathlib.Path.home() / ".claude" / "otel-sink"))
-HOST, PORT = "127.0.0.1", int(_setting("OTEL_SINK_PORT") or 14318)
+HOST = "127.0.0.1"
+PORT, _PORT_ERROR = _parse_port(_setting("OTEL_SINK_PORT"))
 SIGNALS = {"/v1/metrics": "metrics", "/v1/logs": "logs", "/v1/traces": "traces"}
 MAX_BODY = 8_000_000
 
@@ -137,6 +150,8 @@ class _H(BaseHTTPRequestHandler):
 def is_up(port: "int | None" = None) -> bool:
     # Read PORT at call time: a default of `port=PORT` is frozen when the module loads.
     port = PORT if port is None else port
+    if port is None:
+        return False
     try:
         with socket.create_connection((HOST, port), timeout=0.2):
             return True
@@ -155,6 +170,9 @@ def _spawn_detached(cmd):
 
 
 def ensure() -> int:
+    if PORT is None:
+        print(f"invalid OTEL_SINK_PORT {_PORT_ERROR!r}; expected a whole number from 1 to 65535", file=sys.stderr)
+        return 0
     if is_up():
         return 0
     exe = sys.executable
@@ -179,7 +197,11 @@ class _ExclusiveServer(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-def serve(port: int = PORT) -> int:
+def serve(port: "int | None" = None) -> int:
+    port = PORT if port is None else port
+    if port is None:
+        print(f"invalid OTEL_SINK_PORT {_PORT_ERROR!r}; expected a whole number from 1 to 65535", file=sys.stderr)
+        return 2
     if is_up(port):
         return 0
     try:
@@ -235,6 +257,8 @@ def why_empty(day: str | None = None) -> str:
     p = DIR / ("%s_logs.jsonl" % day)
     if p.exists():
         return "%s has data, but no api_request event yet: send a prompt in Claude Code first" % p
+    if PORT is None:
+        return "no data for %s in %s; OTEL_SINK_PORT %r is invalid (expected 1..65535)" % (day, DIR, _PORT_ERROR)
     if is_up():
         state = ("something is listening on %s:%d. Only sessions started after you turned telemetry on send data, "
                  "and the port in OTEL_EXPORTER_OTLP_ENDPOINT must be %d" % (HOST, PORT, PORT))
