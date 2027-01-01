@@ -306,6 +306,35 @@ class OtelSinkTest(unittest.TestCase):
             self.assertEqual(os_.main(["-h"]), 0)
             self.assertEqual(os_.main(["--sevre"]), 2)
 
+    def test_invalid_port_does_not_traceback_or_fall_back(self):
+        today = time.strftime("%Y-%m-%d")
+        for bad in ("auto", "99999", "0"):
+            with self.subTest(port=bad), tempfile.TemporaryDirectory() as folder:
+                env = {"CC_OTEL_SINK_DIR": folder, "CC_OTEL_SINK_PORT": bad}
+
+                r_ensure = self.run_python(["otel_sink.py", "--ensure"], env)
+                self.assertEqual(r_ensure.returncode, 0)
+                self.assertEqual(len(r_ensure.stderr.splitlines()), 1)
+                self.assertIn("CC_OTEL_SINK_PORT", r_ensure.stderr)
+                self.assertIn(bad, r_ensure.stderr)
+
+                r_serve = self.run_python(["otel_sink.py", "--serve"], env)
+                self.assertEqual(r_serve.returncode, 2)
+                self.assertEqual(len(r_serve.stderr.splitlines()), 1)
+                self.assertIn("CC_OTEL_SINK_PORT", r_serve.stderr)
+                self.assertIn(bad, r_serve.stderr)
+
+                r_empty = self.run_python(["otel_sink.py", "--summary"], env)
+                self.assertEqual(r_empty.returncode, 0)
+                self.assertEqual(json.loads(r_empty.stdout), {})
+                self.assertNotIn("Traceback", r_empty.stderr)
+
+                pathlib.Path(folder, f"{today}_logs.jsonl").write_text(
+                    json.dumps({"d": event("s-bad-port", 0.25, 10, 5)}), encoding="utf-8")
+                r_data = self.run_python(["otel_sink.py", "--summary"], env)
+                self.assertEqual(r_data.returncode, 0)
+                self.assertEqual(json.loads(r_data.stdout)["s-bad-port"]["requests"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
