@@ -338,3 +338,28 @@ class OtelSinkTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_non_object_json_bodies_are_answered_200_and_not_written(self):
+        good = json.dumps(event("good", 0.25, 10, 1000)).encode()
+        for body in (b"[1]", b'"hello"', b"null"):
+            logs = self.posted_logs((body, None), (good, None))
+            self.assertEqual(logs, [json.loads(good)])
+
+    def test_summary_skips_non_object_lines_and_counts_good_neighbors(self):
+        day = time.strftime("%Y-%m-%d")
+        p = os_.DIR / ("%s_logs.jsonl" % day)
+        before = p.read_text(encoding="utf-8") if p.exists() else ""
+        good = event("s_bad_neighbors", 0.5, 20, 300)
+        with patch.object(os_, "DIR", os_.DIR):
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"t": time.time(), "d": good}) + "\n")
+                for bad in ([1], "hello", None):
+                    f.write(json.dumps({"t": time.time(), "d": bad}) + "\n")
+                f.write(json.dumps({"t": time.time(), "d": good}) + "\n")
+            try:
+                result = os_.summary(day)["s_bad_neighbors"]
+                self.assertEqual(result["requests"], 2)
+                self.assertAlmostEqual(result["cost_usd"], 1.0)
+                self.assertEqual(result["input"], 40)
+            finally:
+                p.write_text(before, encoding="utf-8")
