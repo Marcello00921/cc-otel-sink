@@ -132,6 +132,8 @@ class _H(BaseHTTPRequestHandler):
                     if len(body) > MAX_BODY:
                         raise ValueError("expanded body too large")
                 d = json.loads(body)
+                if not isinstance(d, dict):
+                    raise ValueError("JSON body must be an object")
                 DIR.mkdir(parents=True, exist_ok=True)
                 with open(DIR / ("%s_%s.jsonl" % (time.strftime("%Y-%m-%d"), signal)), "a", encoding="utf-8") as f:
                     f.write(json.dumps({"t": time.time(), "d": d}, ensure_ascii=False) + "\n")
@@ -230,6 +232,8 @@ def summary(day: str | None = None) -> dict:
     for ln in p.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             d = json.loads(ln)["d"]
+            if not isinstance(d, dict):
+                continue
         except Exception:
             continue
         for rl in d.get("resourceLogs") or []:
