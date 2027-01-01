@@ -171,7 +171,7 @@ def _spawn_detached(cmd):
 
 def ensure() -> int:
     if PORT is None:
-        print(f"invalid OTEL_SINK_PORT {_PORT_ERROR!r}; expected a whole number from 1 to 65535", file=sys.stderr)
+        print(f"invalid CC_OTEL_SINK_PORT {_PORT_ERROR!r}; expected a whole number from 1 to 65535", file=sys.stderr)
         return 0
     if is_up():
         return 0
@@ -200,7 +200,7 @@ class _ExclusiveServer(ThreadingHTTPServer):
 def serve(port: "int | None" = None) -> int:
     port = PORT if port is None else port
     if port is None:
-        print(f"invalid OTEL_SINK_PORT {_PORT_ERROR!r}; expected a whole number from 1 to 65535", file=sys.stderr)
+        print(f"invalid CC_OTEL_SINK_PORT {_PORT_ERROR!r}; expected a whole number from 1 to 65535", file=sys.stderr)
         return 2
     if is_up(port):
         return 0
@@ -258,7 +258,7 @@ def why_empty(day: str | None = None) -> str:
     if p.exists():
         return "%s has data, but no api_request event yet: send a prompt in Claude Code first" % p
     if PORT is None:
-        return "no data for %s in %s; OTEL_SINK_PORT %r is invalid (expected 1..65535)" % (day, DIR, _PORT_ERROR)
+        return "no data for %s in %s; CC_OTEL_SINK_PORT %r is invalid (expected 1..65535)" % (day, DIR, _PORT_ERROR)
     if is_up():
         state = ("something is listening on %s:%d. Only sessions started after you turned telemetry on send data, "
                  "and the port in OTEL_EXPORTER_OTLP_ENDPOINT must be %d" % (HOST, PORT, PORT))

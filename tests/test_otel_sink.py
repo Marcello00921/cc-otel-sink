@@ -315,11 +315,13 @@ class OtelSinkTest(unittest.TestCase):
                 r_ensure = self.run_python(["otel_sink.py", "--ensure"], env)
                 self.assertEqual(r_ensure.returncode, 0)
                 self.assertEqual(len(r_ensure.stderr.splitlines()), 1)
+                self.assertIn("CC_OTEL_SINK_PORT", r_ensure.stderr)
                 self.assertIn(bad, r_ensure.stderr)
 
                 r_serve = self.run_python(["otel_sink.py", "--serve"], env)
                 self.assertEqual(r_serve.returncode, 2)
                 self.assertEqual(len(r_serve.stderr.splitlines()), 1)
+                self.assertIn("CC_OTEL_SINK_PORT", r_serve.stderr)
                 self.assertIn(bad, r_serve.stderr)
 
                 r_empty = self.run_python(["otel_sink.py", "--summary"], env)
